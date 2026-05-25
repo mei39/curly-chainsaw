@@ -102,6 +102,16 @@
             100% { transform: scale(1) translateY(-40px); opacity: 0; }
         }
 
+        /* --- 紙吹雪 --- */
+        .confetti {
+            position: fixed; width: 10px; height: 10px; pointer-events: none; z-index: 1000;
+            animation: confettiFall 3s ease-in forwards;
+        }
+        @keyframes confettiFall {
+            0% { transform: translateY(-5vh) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+        }
+
         .cat-0 { background-color: #ffffff; border: 2px solid #ddd; }
         .cat-1 { background-color: #424242; border: 2px solid #222; }
         .cat-2 { background-color: #ffcc80; border: 2px solid #fb8c00; }
@@ -194,8 +204,19 @@
             else if (type === 'meow') { osc.type = 'sine'; osc.frequency.setValueAtTime(880, now); osc.frequency.exponentialRampToValueAtTime(660, now + 0.3); gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3); osc.start(); osc.stop(now + 0.3); }
             else if (type === 'sparkle') { osc.type = 'sine'; osc.frequency.setValueAtTime(1200, now); gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5); osc.start(); osc.stop(now + 0.5); }
             else if (type === 'special') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(220, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.4); gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4); osc.start(); osc.stop(now + 0.4); }
+            else if (type === 'victory') {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, i) => {
+                    const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.frequency.setValueAtTime(freq, now + i*0.1); g.gain.setValueAtTime(0.1, now + i*0.1);
+                    g.gain.exponentialRampToValueAtTime(0.01, now + i*0.1 + 0.5);
+                    o.start(now + i*0.1); o.stop(now + i*0.1 + 0.5);
+                });
+            }
         }
 
+        // --- 猫のふれあい ---
         function initCats() {
             const container = document.getElementById('cats-container'); container.innerHTML = '';
             const prevTitleCats = titleCats; titleCats = [];
@@ -269,6 +290,7 @@
             animationFrameId = requestAnimationFrame(updateCats);
         }
 
+        // --- 画面管理 ---
         function showScreen(id) {
             document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); document.getElementById(id).classList.add('active');
             isFeedingMode = (id === 'feeding-screen');
@@ -282,6 +304,7 @@
         function startFeeding() { showScreen('feeding-screen'); }
         function updateFishCursor(e) { const cursor = document.getElementById('fish-cursor'); cursor.style.left = (e.clientX - 30) + 'px'; cursor.style.top = (e.clientY - 30) + 'px'; }
 
+        // --- パズルロジック ---
         function startGame(stageNum) { currentStage = stageNum; score = 0; timeLeft = STAGE_DATA[stageNum].time; document.getElementById('target').innerText = STAGE_DATA[stageNum].target; updateUI(); showScreen('game-screen'); initGrid(); if (timerInterval) clearInterval(timerInterval); timerInterval = setInterval(() => { timeLeft--; updateUI(); if (timeLeft <= 0) endGame(); }, 1000); }
         function initGrid() { const container = document.getElementById('grid'); container.innerHTML = ''; gridData = []; for (let r = 0; r < 8; r++) { gridData[r] = []; for (let c = 0; c < 8; c++) { let type; do { type = Math.floor(Math.random() * 8); } while ((c >= 2 && gridData[r][c-1] === type && gridData[r][c-2] === type) || (r >= 2 && gridData[r-1][c] === type && gridData[r-2][c] === type)); gridData[r][c] = type; const cell = document.createElement('div'); cell.className = 'cell'; container.appendChild(cell); } } renderPieces(); }
         function renderPieces() {
@@ -354,6 +377,22 @@
 
         function showCombo(r, c, count) { if (!count) return; const container = document.getElementById('grid-container'); const pop = document.createElement('div'); pop.className = 'combo-pop'; pop.innerText = count + " COMBO!"; pop.style.top = (r * 64) + 'px'; pop.style.left = (c * 64) + 'px'; container.appendChild(pop); setTimeout(() => pop.remove(), 800); }
 
+        // --- 紙吹雪演出 ---
+        function triggerVictoryConfetti() {
+            const colors = ['#ff8a80', '#ffd54f', '#81c784', '#64b5f6', '#ba68c8'];
+            for (let i = 0; i < 100; i++) {
+                const c = document.createElement('div');
+                c.className = 'confetti';
+                c.style.left = Math.random() * 100 + 'vw';
+                c.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                c.style.width = (Math.random() * 8 + 5) + 'px';
+                c.style.height = (Math.random() * 8 + 5) + 'px';
+                c.style.animationDelay = (Math.random() * 2) + 's';
+                document.body.appendChild(c);
+                setTimeout(() => c.remove(), 5000);
+            }
+        }
+
         function findMatches() {
             let matches = [];
             for (let r = 0; r < 7; r++) { for (let c = 0; c < 7; c++) { let t = gridData[r][c]; if (t !== null && t < 10 && t === gridData[r+1][c] && t === gridData[r][c+1] && t === gridData[r+1][c+1]) { matches.push({ type: 'square', catType: t, cells: [`${r},${c}`, `${r+1},${c}`, `${r},${c+1}`, `${r+1},${c+1}`] }); } } }
@@ -366,7 +405,14 @@
         async function swap(r1, c1, r2, c2) { return new Promise(resolve => { const p1 = getPieceEl(r1, c1), p2 = getPieceEl(r2, c2); p1.style.top = (r2 * 64 + 4) + 'px'; p1.style.left = (c2 * 64 + 4) + 'px'; p1.dataset.r = r2; p1.dataset.c = c2; p2.style.top = (r1 * 64 + 4) + 'px'; p2.style.left = (c1 * 64 + 4) + 'px'; p2.dataset.r = r1; p2.dataset.c = c1; const temp = gridData[r1][c1]; gridData[r1][c1] = gridData[r2][c2]; gridData[r2][c2] = temp; setTimeout(resolve, 300); }); }
         async function drop() { for (let c = 0; c < 8; c++) { let empty = 0; for (let r = 7; r >= 0; r--) { if (gridData[r][c] === null) empty++; else if (empty > 0) { gridData[r + empty][c] = gridData[r][c]; gridData[r][c] = null; } } for (let r = 0; r < empty; r++) gridData[r][c] = Math.floor(Math.random() * 8); } renderPieces(); await new Promise(r => setTimeout(r, 400)); }
         function updateUI() { document.getElementById('score').innerText = score; document.getElementById('timer').innerText = timeLeft; }
-        function endGame() { clearInterval(timerInterval); document.getElementById('result-text').innerText = score >= STAGE_DATA[currentStage].target ? "Clear! 🐾" : "Game Over... 😿"; document.getElementById('final-score').innerText = score; showScreen('result-screen'); }
+        function endGame() { 
+            clearInterval(timerInterval); 
+            const isWin = score >= STAGE_DATA[currentStage].target;
+            document.getElementById('result-text').innerText = isWin ? "Clear! 🐾" : "Game Over... 😿"; 
+            document.getElementById('final-score').innerText = score; 
+            if (isWin) { playSound('victory'); triggerVictoryConfetti(); }
+            showScreen('result-screen'); 
+        }
         window.onload = () => { initCats(); showTitle(); };
     </script>
 </body>
