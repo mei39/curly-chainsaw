@@ -1,8 +1,0 @@
-{
-  "name": "cat-jigsaw-puzzle",
-  "version": "1.0.0",
-  "description": "A cute cat jigsaw puzzle game.",
-  "scripts": {
-    "dev": "npx -y http-server -p 3000"
-  }
-}
