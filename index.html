@@ -4,6 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>にゃんマッチ！ - 癒しの猫パズル</title>
+    <!--
+      Cat Types Documentation:
+      ---------------------------------
+      Base Cats (no special ability):
+        - shiro
+        - tora
+        - ame
+        - ware
+        - mike
+      Skill Cats (special abilities):
+        * bom   – Bomb: clears surrounding area
+        * line  – Line: clears a complete row & column
+        * rain  – Rainbow: clears all cats of a chosen type
+      The "side" and "side2" images represent these cats in the background
+      and are only interactive during the feeding (interaction) screen.
+    -->
     <style>
         :root {
             --sky-blue: #81d4fa;
@@ -55,7 +71,7 @@
             width: 100%;
             height: 80%;
             overflow: hidden;
-            z-index: 600;
+            z-index: 1;
             pointer-events: none;
         }
         
@@ -63,15 +79,21 @@
         body.in-feeding #cats-container * { cursor: none; }
 
         .bouncing-cat {
-            position: absolute;
-            font-size: 80px;
-            user-select: none;
-            will-change: transform;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            z-index: 10; /* background only */
-        }
+    position: absolute;
+    font-size: 80px;
+    user-select: none;
+    will-change: transform;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 0; /* background cats behind all UI */
+    pointer-events: none; /* only active in feeding mode */
+}
+
+/* Enable clicking on cats only during feeding (interaction) mode */
+body.in-feeding .bouncing-cat {
+    pointer-events: auto;
+}
 
         .affection-gauge { font-size: 16px; background: rgba(255,255,255,0.8); padding: 2px 6px; border-radius: 10px; margin-bottom: -10px; display: none; }
 
@@ -94,7 +116,15 @@
 }
         .info-panel { display: flex; gap: 20px; margin-bottom: 15px; font-size: 1.1rem; font-weight: bold; background: var(--panel-color); padding: 10px 25px; border-radius: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
         #grid-container { background-color: rgba(255, 255, 255, 0.3); padding: 8px; border-radius: 12px; position: relative; }
-        #grid { display: grid; grid-template-columns: repeat(var(--grid-size), var(--cell-size)); grid-template-rows: repeat(var(--grid-size), var(--cell-size)); gap: 4px; position: relative; width: 508px; height: 508px; }
+        #grid {
+    display: grid;
+    grid-template-columns: repeat(var(--grid-size), var(--cell-size));
+    grid-template-rows: repeat(var(--grid-size), var(--cell-size));
+    gap: 4px;
+    position: relative; /* establish stacking context */
+    width: 508px; height: 508px;
+    z-index: 100; /* ensure UI elements sit above */
+}
         .cell { width: var(--cell-size); height: var(--cell-size); background-color: rgba(255, 255, 255, 0.5); border-radius: 6px; }
         .piece {
             width: 54px; height: 54px; border-radius: 50%; display: flex; justify-content: center;
@@ -223,7 +253,17 @@
 
     <script>
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const CAT_NAMES = ['ame', 'bom', 'line', 'mike', 'rain', 'shiro', 'tora', 'ware'];
+        // ----- Cat type constants -----
+        // Base cats (no special ability)
+        const BASE_CATS = ['shiro', 'tora', 'ame', 'ware', 'mike'];
+        // Skill cats with abilities
+        const SKILL_CATS = {
+            bomb: 'bom',   // Bomb – clears surrounding area
+            line: 'line',  // Line – clears row & column
+            rainbow: 'rain' // Rainbow – clears all of a selected type
+        };
+        // Combined list for legacy usage (e.g., random cat pool)
+        const CAT_NAMES = [...BASE_CATS, ...Object.values(SKILL_CATS)];
         
         let hasSpawnedDetty = false;
         let titleCats = [], isFeedingMode = false, animationFrameId = null;
@@ -322,8 +362,58 @@
         function handleCatClick(e, cat) {
             if (!isFeedingMode) return; e.stopPropagation();
             if (cat.name === 'detty') {
+                //お世話回数
+                cat.feedClicks++;
                 playSound('sparkle');
                 triggerDettySpecialEffects(e);
+                
+                //１００回クリックで巨大化
+                if (cat.feedClicks >= 100){
+                    const img = cat.el.querySelector('.cat-img');
+
+                    img.style.width = '320px';
+                    img.style.height = '320px';
+
+                    //当たり判定やひょじ位置を少し調整
+                    cat.el.style.zIndex = '999';
+
+                    //ハートの設定
+                    const megaHeart = document.createElement('div');
+                    megaHeart.innerText = '💖';
+                    megaHeart.style.position = 'fixed';
+
+                    megaHeart.style.left = e.clientX + 'px';
+                    megaHeart.style.top = e.clientY + 'px';
+
+                    megaHeart.style.fontSize = '300px';
+                    megaHeart.style.zIndex = '5000';
+
+                    megaHeart.style.pointerEvents = 'none';
+                    
+                    megaHeart.style.transform = 'translate(-50%, -50%) scale(0)';
+
+                    megaHeart.style.transition =　'transform 0.6s ease-out, opacity 1s ease-out';
+                    
+                    document.body.appendChild(megaHeart);
+                    
+                    // アニメーション開始
+                    requestAnimationFrame(() => {
+                    megaHeart.style.transform ='translate(-50%, -50%) scale(1)';
+                    
+                    megaHeart.style.opacity = '0';
+                
+                    });
+                
+                    // 削除
+                    setTimeout(() => {
+                    megaHeart.remove();
+                    }, 1000);
+                }
+
+
+
+                
+                
                 return;
             }
             if (cat.affection >= 5) return;
@@ -449,7 +539,7 @@
                     else if (val >= 20) { type = val - 20; spec = 'bomb-special'; }
                     else if (val >= 10) { type = val - 10; spec = 'line-special'; }
             // map cat type (0-7) to pz image filenames
-const pzNames = ['pz_ame','pz_bom','pz_line','pz_mike','pz_rain','pz_shiro','pz_tora','pz_ware'];
+const pzNames = ['pz_shiro','pz_tora','pz_ame','pz_ware','pz_mike','pz_bom','pz_line','pz_rain'];
 const p = document.createElement('div');
 p.className = `piece cat-${type} ${spec}`;
 p.dataset.r = r;
